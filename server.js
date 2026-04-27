@@ -2,6 +2,7 @@ const express = require("express")
 const mysql = require("mysql2")
 require("dotenv").config()
 
+const jwt = require("jsonwebtoken")
 const app = express()
 app.use(express.json())
 
@@ -27,23 +28,94 @@ res.status(500).json({ error: err.message })
 }
 })
 
+// Import packages
 
 
 
-// Create Author
-app.post("/authors", async (req, res) => {
-const { name, email } = req.body
+const SECRET = process.env.JWT_SECRET || "secret123"
 
-if (!name) {
-return res.status(400).json({ message: "Name required" })
+// =============================
+// DUMMY DATA
+// =============================
+let posts = [
+  { id: 1, title: "Post 1", userId: 1 },
+  { id: 2, title: "Post 2", userId: 2 }
+]
+
+// =============================
+// LOGIN (Generate Token)
+// =============================
+app.post("/login", (req, res) => {
+  const { userId, role } = req.body
+
+  const token = jwt.sign({ userId, role }, SECRET, {
+    expiresIn: "1h"
+  })
+
+  res.json({ token })
+})
+
+// =============================
+// AUTH MIDDLEWARE
+// =============================
+const authMiddleware = (req, res, next) => {
+  console.log(req.headers)
+  const authHeader = req.headers.authorization
+  
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return res.status(401).json({ message: "No token provided" })
+  }
+
+  const token = authHeader.split(" ")[1]
+
+  try {
+    const decoded = jwt.verify(token, SECRET)
+    req.user = decoded
+    next()
+  } catch (err) {
+    return res.status(401).json({ message: "Invalid token" })
+  }
 }
 
-const [result] = await pool.query(
-"INSERT INTO authors (name, email) VALUES (?, ?)",
-[name, email]
-)
+// =============================
+// UPDATE POST (Ownership Check)
+// =============================
+app.put("/posts/:id", authMiddleware, (req, res) => {
+  const { id } = req.params
+  const post = posts.find(p => p.id == id)
 
-res.json({ id: result.insertId })
+  if (!post) {
+    return res.status(404).json({ message: "Post not found" })
+  }
+
+  // 🔥 Ownership check
+  if (post.userId !== req.user.userId) {
+    return res.status(403).json({
+      message: "You can edit only your own post."
+    })
+  }
+
+  post.title = req.body.title || post.title
+
+  res.json({ message: "Post updated", post })
+})
+
+// =============================
+// DELETE POST (ADMIN ONLY)
+// =============================
+app.delete("/posts/:id", authMiddleware, (req, res) => {
+  const { id } = req.params
+
+  // 🔥 Role check
+  if (req.user.role !== "admin") {
+    return res.status(403).json({
+      message: "Access denied. Admin only."
+    })
+  }
+
+  posts = posts.filter(p => p.id != id)
+
+  res.json({ message: "Post deleted successfully" })
 })
 
 
@@ -51,92 +123,8 @@ res.json({ id: result.insertId })
 
 
 
-// Create Book
-app.post("/books", async (req, res) => {
-const { title, published_year, author_id } = req.body
-
-if (!title || !author_id) {
-return res.status(400).json({ message: "Missing fields" })
-}
-
-const [author] = await pool.query(
-"SELECT id FROM authors WHERE id = ?",
-[author_id]
-)
-
-if (author.length === 0) {
-return res.status(404).json({ message: "Author not found" })
-}
-
-const [result] = await pool.query(
-"INSERT INTO books (title, published_year, author_id) VALUES (?, ?, ?)",
-[title, published_year, author_id]
-)
-
-res.json({ id: result.insertId })
-})
-
-// Get Books (JOIN)
-app.get("/books", async (req, res) => {
-const [rows] = await pool.query("SELECT books.id, books.title, books.published_year, authors.name AS author_name FROM books JOIN authors ON books.author_id = authors.id")
-res.json(rows)
-})
 
 
-
-
-
-
-
-// Filter Books (Query Params)
-app.get("/books/filter", async (req, res) => {
-let { author, limit, sort } = req.query
-
-limit = parseInt(limit) || 10
-sort = sort || "ASC"
-
-let query = "SELECT books.id, books.title, books.published_year, authors.name AS author_name FROM books JOIN authors ON books.author_id = authors.id"
-
-let values = []
-
-if (author) {
-query += " WHERE authors.name = ?"
-values.push(author)
-}
-
-query += "ORDER BY books.published_year ${sort}"
-query += " LIMIT ?"
-values.push(limit)
-
-const [rows] = await pool.query(query, values)
-
-res.json(rows)
-})
-
-
-
-
-
-// Update Book
-app.put("/books/:id", async (req, res) => {
-const { title, published_year } = req.body
-
-await pool.query(
-"UPDATE books SET title=?, published_year=? WHERE id=?",
-[title, published_year, req.params.id]
-)
-
-res.json({ message: "Updated" })
-})
-
-
-
-
-// Delete Book
-app.delete("/books/:id", async (req, res) => {
-await pool.query("DELETE FROM books WHERE id=?", [req.params.id])
-res.json({ message: "Deleted" })
-})
 
 
 
