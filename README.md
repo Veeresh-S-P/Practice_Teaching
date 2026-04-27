@@ -1,327 +1,178 @@
-# 📘 Library API (Express + MySQL)
+# Practice Teaching
 
----
+A small Node.js/Express API that demonstrates:
 
-# Step 1: Create Project Folder
+- MySQL database connectivity
+- JWT-based login and authentication
+- Role-based access control
+- Ownership checks for post updates
 
-Create a new folder:
+## Tech Stack
 
-library-api
+- Node.js
+- Express
+- MySQL
+- JSON Web Token
+- dotenv
 
-Open this folder in VS Code.
+## Project Structure
 
----
+- `server.js` — main application entry point
+- `package.json` — project metadata and scripts
+- `.env` — environment variables for database and JWT configuration
 
-# Step 2: Open Terminal
+## Prerequisites
 
-In VS Code:
+- Node.js installed
+- MySQL server running
+- A database created for this project
 
-Terminal → New Terminal
+## Installation
 
----
+1. Install dependencies:
 
-#  Step 3: Initialize Project
+```bash
+npm install
+```
 
-Run this command:
+2. Create a `.env` file in the project root with your database credentials:
 
-npm init -y
+```env
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=your_password
+DB_NAME=your_database
+JWT_SECRET=your_secret_key
+```
 
-This creates package.json file.
+> `JWT_SECRET` is optional. If not provided, the app falls back to `secret123`.
 
----
+## Available Scripts
 
-# Step 4: Install Packages
+Start the server:
 
-Run:
-
-npm install express mysql2 dotenv  
-npm install nodemon --save-dev
-
-Explanation:
-
-- express → to create server  
-- mysql2 → to connect MySQL  
-- dotenv → to store DB details  
-- nodemon → auto restart server  
-
----
-
-# Step 5: Update package.json
-
-Open package.json and add:
-
-"scripts": {
-  "start": "nodemon server.js"
-}
-
-Now you can run:
-
+```bash
 npm start
+```
 
----
+The app runs on:
 
-# Step 6: Create .env File
+```bash
+http://localhost:3000
+```
 
-Create file:
+## API Endpoints
 
-.env
+### GET `/test-db`
 
-Add:
+Tests the MySQL connection.
 
-DB_HOST=localhost  
-DB_USER=root  
-DB_PASSWORD=your_password  
-DB_NAME=library_db  
+**Success response**
 
-⚠️ Do not write password in code.
-
----
-
-# Step 7: Open MySQL Workbench
-
-- Open MySQL Workbench  
-- Click "Local instance MySQL"  
-
----
-
-# Step 8: Create Database
-
-Run this:
-
-CREATE DATABASE library_db;  
-USE library_db;
-
----
-
-# Step 9: Create Tables
-
-Run:
-
-CREATE TABLE authors (  
-  id INT PRIMARY KEY AUTO_INCREMENT,  
-  name VARCHAR(100) NOT NULL,  
-  email VARCHAR(100) UNIQUE  
-);  
-
-CREATE TABLE books (  
-  id INT PRIMARY KEY AUTO_INCREMENT,  
-  title VARCHAR(150) NOT NULL,  
-  published_year INT,  
-  author_id INT,  
-  FOREIGN KEY (author_id) REFERENCES authors(id)  
-);  
-
----
-
-# Step 10: Create server.js
-
-Create file:
-
-server.js
-
-and Write ur code for your reference i have developed one project you guys can refer that as well
-
-
-
-
----
-
-# Step 11: Run Project
-
-Run:
-
-npm start or nodemon server.js
-
----
-
-# Step 12: Test APIs (Thunder Client)
-
----
-
-## 1. Test DB
-
-GET  
-http://localhost:3000/test-db  
-
----
-
-## 2. Create Author
-
-POST  
-http://localhost:3000/authors  
-
-Body:
-
+```json
 {
-"name": "J.K. Rowling",
-"email": "jk@hogwarts.com"
+  "message": "DB Connected"
 }
+```
 
----
+### POST `/login`
 
-## 3. Create Book
+Generates a JWT token for a user.
 
-POST  
-http://localhost:3000/books  
+**Request body**
 
-Body:
-
+```json
 {
-"title": "Harry Potter",
-"published_year": 1997,
-"author_id": 1
+  "userId": 1,
+  "role": "admin"
 }
+```
 
----
+**Success response**
 
-## 4. Get Books
-
-GET  
-http://localhost:3000/books  
-
----
-
-## 5. Filter Books
-
-GET  
-http://localhost:3000/books/filter?author=J.K. Rowling&limit=2&sort=DESC  
-
----
-
-## 6. Update Book
-
-PUT  
-http://localhost:3000/books/1  
-
-Body:
-
+```json
 {
-"title": "Updated Book",
-"published_year": 2000
+  "token": "your.jwt.token"
 }
+```
 
----
+### PUT `/posts/:id`
 
-## 7. Delete Book
+Updates a post if the authenticated user owns it.
 
-DELETE  
-http://localhost:3000/books/1  
+**Headers**
 
----
+```http
+Authorization: Bearer <token>
+```
 
-# Important Points
+**Request body**
 
-- Always create database first  
-- Always validate input  
-- Always check author_id exists  
-- Use JOIN for full marks  
-- Query params used in GET  
+```json
+{
+  "title": "Updated title"
+}
+```
 
----
+**Rules**
 
-#  Final Summary
+- The token must be valid
+- The user must own the post
 
-This project includes:
+### DELETE `/posts/:id`
 
-- Database (MySQL)
-- Backend (Express)
-- API endpoints
-- Relationships
-- JOIN queries
+Deletes a post if the authenticated user has the `admin` role.
 
----
+**Headers**
 
-# THINGS TO FOCUS ON (How Project is Assessed)
+```http
+Authorization: Bearer <token>
+```
 
-This project will be evaluated based on the following criteria:
+**Rules**
 
----
+- The token must be valid
+- The user role must be `admin`
 
-## 🔧 1. Functionality (40%)
+## Example Usage
 
-###  Excellent
-- All CRUD operations are working perfectly
-- Handles edge cases properly
-- Input validation is implemented
+### 1. Generate a token
 
-### ✓ Good
-- Core CRUD operations are working
-- Minor issues in edge cases
-- Basic validation is present
+```bash
+curl -X POST http://localhost:3000/login ^
+  -H "Content-Type: application/json" ^
+  -d "{\"userId\":1,\"role\":\"admin\"}"
+```
 
-### ⚠ Needs Work
-- Some endpoints are not working
-- Missing validation
-- Errors are not handled properly
+### 2. Test the database connection
 
----
+```bash
+curl http://localhost:3000/test-db
+```
 
-## 2. Code Quality (25%)
+### 3. Update a post
 
-### Excellent
-- Clean and well-organized code
-- Proper comments added
-- Follows best practices
-- No repeated code (DRY principle)
+```bash
+curl -X PUT http://localhost:3000/posts/1 ^
+  -H "Content-Type: application/json" ^
+  -H "Authorization: Bearer YOUR_TOKEN_HERE" ^
+  -d "{\"title\":\"New Post Title\"}"
+```
 
-### ✓ Good
-- Mostly clean code
-- Some comments added
-- Minor repetition
+### 4. Delete a post
 
-### ⚠ Needs Work
-- Messy or unorganized code
-- No comments
-- Repeated code
+```bash
+curl -X DELETE http://localhost:3000/posts/1 ^
+  -H "Authorization: Bearer YOUR_TOKEN_HERE"
+```
 
----
+## Notes
 
-## 3. Deployment (20%)
+- Posts are currently stored in memory in `server.js`
+- Restarting the server resets the dummy posts
+- The database is only used for the `/test-db` endpoint at the moment
+- The app logs request headers in the authentication middleware for debugging
 
-### Excellent
-- Successfully deployed to production
-- No crashes
-- Fast response time
-- Stable API
+## License
 
-### Good
-- Deployed and working
-- Slight performance issues
-
-### ⚠ Needs Work
-- Deployment not working
-- Crashes frequently
-- API not accessible
-
----
-
-## 📘 4. Documentation (15%)
-
-### Excellent
-- Complete README with all steps
-- All endpoints explained clearly
-- Proper examples provided
-- Easy to understand and use
-
-### ✓ Good
-- Basic README available
-- Most endpoints explained
-- Some examples included
-
-### ⚠ Needs Work
-- Missing or incomplete README
-- No proper explanation
-- No examples provided
-
----
-
-## Final Tip
-
-To score high:
-
-- Make sure all APIs are working
-- Use proper validation
-- Keep code clean and simple
-- Write clear README with examples
-
-👉 A complete project with working APIs + JOIN + proper README can score **90%+ easily**
+ISC
