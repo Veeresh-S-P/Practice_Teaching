@@ -2,177 +2,219 @@
 
 A small Node.js/Express API that demonstrates:
 
-- MySQL database connectivity
-- JWT-based login and authentication
-- Role-based access control
+- JWT-based authentication (register + login)
+- Protected routes using `Authorization: Bearer <token>`
+- Role-based access control (admin)
 - Ownership checks for post updates
+- A MySQL connectivity test endpoint
+
+> **Note:** CRUD/Auth demo data is stored in-memory for the purposes of this capstone. MySQL is currently used only by `GET /api/test-db`.
+
+---
 
 ## Tech Stack
 
 - Node.js
 - Express
-- MySQL
 - JSON Web Token
 - dotenv
+- mysql2
 
-## Project Structure
+---
 
-- `server.js` — main application entry point
-- `package.json` — project metadata and scripts
-- `.env` — environment variables for database and JWT configuration
+## Environment Variables
 
-## Prerequisites
+Create a `.env` file from `.env.example`.
 
-- Node.js installed
-- MySQL server running
-- A database created for this project
+Required:
 
-## Installation
+- `JWT_SECRET` (no insecure default on production starts)
+- `DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `DB_PORT`
 
-1. Install dependencies:
+---
+
+## Scripts
 
 ```bash
 npm install
-```
-
-2. Create a `.env` file in the project root with your database credentials:
-
-```env
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=your_password
-DB_NAME=your_database
-JWT_SECRET=your_secret_key
-```
-
-> `JWT_SECRET` is optional. If not provided, the app falls back to `secret123`.
-
-## Available Scripts
-
-Start the server:
-
-```bash
 npm start
 ```
 
-The app runs on:
+CI uses `npm test` as a smoke test.
 
-```bash
-http://localhost:3000
-```
+---
+
+## Base URL
+
+When deployed, all endpoints are under `/api`.
+
+Examples (replace with your production URL):
+
+- `GET https://your-domain.com/api/health`
+- `POST https://your-domain.com/api/register`
+
+---
 
 ## API Endpoints
 
-### GET `/test-db`
+### 1) Health Check (Production Proof)
 
-Tests the MySQL connection.
+**GET** `/api/health`
 
-**Success response**
-
+**Response (200):**
 ```json
 {
-  "message": "DB Connected"
+  "ok": true,
+  "service": "practice_teaching",
+  "uptimeSeconds": 123
 }
 ```
 
-### POST `/login`
+---
 
-Generates a JWT token for a user.
+### 2) MySQL Connectivity
 
-**Request body**
+**GET** `/api/test-db`
 
+- **200** if MySQL responds with `SELECT 1`
+- **500** if DB connection/query fails
+
+---
+
+### 3) Registration (Auth Flow)
+
+**POST** `/api/register`
+
+**Body (example):**
 ```json
 {
-  "userId": 1,
-  "role": "admin"
+  "email": "newuser@example.com",
+  "password": "somepassword",
+  "role": "user"
 }
 ```
 
-**Success response**
+- **201** on success (returns `id`, `email`, `role`)
+- **409** if email already registered
+- **400** if required fields are missing/invalid
 
+---
+
+### 4) Login (Returns JWT)
+
+**POST** `/api/login`
+
+**Body (example):**
 ```json
 {
-  "token": "your.jwt.token"
+  "email": "user@example.com",
+  "password": "user123"
 }
 ```
 
-### PUT `/posts/:id`
-
-Updates a post if the authenticated user owns it.
-
-**Headers**
-
-```http
-Authorization: Bearer <token>
-```
-
-**Request body**
-
+**Success (200):**
 ```json
 {
-  "title": "Updated title"
+  "token": "eyJhbGciOi..."
 }
 ```
 
-**Rules**
+- **401** if invalid credentials
+- **400** if required fields are missing/invalid
 
-- The token must be valid
-- The user must own the post
+---
 
-### DELETE `/posts/:id`
+## Protected CRUD Demo: Posts
 
-Deletes a post if the authenticated user has the `admin` role.
+All routes below require:
+`Authorization: Bearer <token>`
 
-**Headers**
+### Create Post
 
-```http
-Authorization: Bearer <token>
+**POST** `/api/posts`
+
+**Body:**
+```json
+{
+  "title": "My Post",
+  "body": "Optional post body"
+}
 ```
 
-**Rules**
-
-- The token must be valid
-- The user role must be `admin`
-
-## Example Usage
-
-### 1. Generate a token
-
-```bash
-curl -X POST http://localhost:3000/login ^
-  -H "Content-Type: application/json" ^
-  -d "{\"userId\":1,\"role\":\"admin\"}"
+**Success (201):**
+```json
+{
+  "message": "Post created",
+  "post": { "id": 3, "title": "...", "body": "...", "userId": 2 }
+}
 ```
 
-### 2. Test the database connection
+---
 
-```bash
-curl http://localhost:3000/test-db
+### Read Post
+
+**GET** `/api/posts/:id`
+
+**Success (200):**
+```json
+{ "post": { "id": 1, "title": "...", "body": "...", "userId": 1 } }
 ```
 
-### 3. Update a post
+- **404** if post not found
 
-```bash
-curl -X PUT http://localhost:3000/posts/1 ^
-  -H "Content-Type: application/json" ^
-  -H "Authorization: Bearer YOUR_TOKEN_HERE" ^
-  -d "{\"title\":\"New Post Title\"}"
+---
+
+### Update Post (Ownership Check)
+
+**PUT** `/api/posts/:id`
+
+**Body (example):**
+```json
+{ "title": "Updated title" }
 ```
 
-### 4. Delete a post
+- **200** if token is valid and user owns the post
+- **403** if token is valid but user does not own the post
+- **404** if post not found
 
-```bash
-curl -X DELETE http://localhost:3000/posts/1 ^
-  -H "Authorization: Bearer YOUR_TOKEN_HERE"
-```
+---
 
-## Notes
+### Delete Post (Admin Only)
 
-- Posts are currently stored in memory in `server.js`
-- Restarting the server resets the dummy posts
-- The database is only used for the `/test-db` endpoint at the moment
-- The app logs request headers in the authentication middleware for debugging
+**DELETE** `/api/posts/:id`
 
-## License
+- **204** on success
+- **403** if user is not `admin`
+- **404** if post not found
 
-ISC
+---
+
+## Default Demo Users (In-Memory)
+
+These users exist at server start:
+
+- `admin@example.com` / `admin123` (role: `admin`)
+- `user@example.com` / `user123` (role: `user`)
+
+---
+
+## CI/CD
+
+GitHub Actions workflow exists at:
+`.github/workflows/ci.yml`
+
+It runs:
+- `npm ci`
+- `npm test` (smoke test)
+
+---
+
+## Deployment (Render)
+
+1. Create a Render Web Service
+2. Build Command: `npm install` (Render can run install automatically depending on settings)
+3. Start Command: `npm start`
+4. Set environment variables (from `.env.example` but with real values)
+5. Verify:
+   - `GET /api/health` returns `200 OK`
+   - Auth endpoints return expected codes (register/login + protected route)
